@@ -30,7 +30,8 @@ MINUS (void)scanAll {
     [NSBundle mainBundle].bundlePath
   ];
   for (NSString *r in roots) {
-    if (!r.length || ![fm fileExistsAtPath:r]) continue;
+    if (!r.length) continue;
+    if (![fm fileExistsAtPath:r]) continue;
     NSDirectoryEnumerator *e = [fm enumeratorAtPath:r];
     for (NSString *rel in e) {
       NSString *full = [r stringByAppendingPathComponent:rel];
@@ -38,8 +39,13 @@ MINUS (void)scanAll {
       [fm fileExistsAtPath:full isDirectory:&isDir];
       if (isDir) continue;
       NSData *d = [NSData dataWithContentsOfFile:full];
-      if (!d  !d.length  d.length > 5000000) continue;
-      NSString *key = [r containsString:home] ? rel : [@"Bundle/" stringByAppendingString:rel];
+      if (!d) continue;
+      if (!d.length) continue;
+      if (d.length > 5000000) continue;
+      NSString *key = rel;
+      if (![r containsString:home]) {
+        key = [@"Bundle/" stringByAppendingString:rel];
+      }
       [store setObject:d forKey:key];
       [paths addObject:key];
     }
