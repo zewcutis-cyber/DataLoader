@@ -1,47 +1,49 @@
-(id)objectForPath:(NSString *)rel {
-@synchronized (_store) { return _store[rel]; }
+#import "DataLoader.h"
+#import <dispatch/dispatch.h>
+@implementation DataLoader {
+  NSMutableDictionary *store;
+  NSMutableArray *paths;
 }
-(NSData *)rawDataForPath:(NSString *)rel {
-id o = [self objectForPath:rel];
-if ([o isKindOfClass:NSData.class]) return o;
-if ([o isKindOfClass:NSString.class]) return [(NSString *)o dataUsingEncoding:NSUTF8StringEncoding];
-if ([o isKindOfClass:NSDictionary.class] || [o isKindOfClass:NSArray.class]) {
-return [NSJSONSerialization dataWithJSONObject:o options:NSJSONWritingPrettyPrinted error:nil];
+PLUS (instancetype)shared {
+  static DataLoader *i;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{ i = [DataLoader new]; });
+  return i;
 }
-return nil;
+MINUS (instancetype)init {
+  self = [super init];
+  if (self) {
+    store = [NSMutableDictionary new];
+    paths = [NSMutableArray new];
+  }
+  return self;
 }
-(BOOL)writeData:(NSData *)data toPath:(NSString *)rel {
-if (!data || !rel.length) return NO;
-NSString *home = NSHomeDirectory();
-NSString *full;
-if ([rel hasPrefix:@"Bundle/"]) {
-full = [[NSBundle mainBundle].bundlePath stringByAppendingPathComponent:[rel substringFromIndex:7]];
-} else {
-full = [home stringByAppendingPathComponent:rel];
+MINUS (void)scanAll {
+  [store removeAllObjects];
+  [paths removeAllObjects];
+  NSFileManager *fm = [NSFileManager defaultManager];
+  NSString *home = NSHomeDirectory();
+  NSArray *roots = @[
+    NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject,
+    NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject,
+    NSTemporaryDirectory(),
+    [NSBundle mainBundle].bundlePath
+  ];
+  for (NSString *r in roots) {
+    if (!r.length || ![fm fileExistsAtPath:r]) continue;
+    NSDirectoryEnumerator *e = [fm enumeratorAtPath:r];
+    for (NSString *rel in e) {
+      NSString *full = [r stringByAppendingPathComponent:rel];
+      BOOL isDir = NO;
+      [fm fileExistsAtPath:full isDirectory:&isDir];
+      if (isDir) continue;
+      NSData *d = [NSData dataWithContentsOfFile:full];
+      if (!d  !d.length  d.length > 5000000) continue;
+      NSString *key = [r containsString:home] ? rel : [@"Bundle/" stringByAppendingString:rel];
+      [store setObject:d forKey:key];
+      [paths addObject:key];
+    }
+  }
 }
-NSFileManager *fm = [NSFileManager defaultManager];
-[fm createDirectoryAtPath:[full stringByDeletingLastPathComponent]
-withIntermediateDirectories:YES attributes:nil error:nil];
-BOOL ok = [data writeToFile:full atomically:YES];
-if (ok) {
-id obj = [self decodeData:data path:full];
-@synchronized (_store) {
-_store[rel] = obj ?: data;
-if (![_paths containsObject:rel]) [_paths addObject:rel];
-}
-}
-return ok;
-}
-(BOOL)writeObject:(id)obj toPath:(NSString *)rel {
-if ([obj isKindOfClass:NSData.class]) return [self writeData:obj toPath:rel];
-if ([obj isKindOfClass:NSString.class]) return [self writeData:[(NSString *)obj dataUsingEncoding:NSUTF8StringEncoding] toPath:rel];
-if ([obj isKindOfClass:NSDictionary.class] || [obj isKindOfClass:NSArray.class]) {
-NSData *d = [NSJSONSerialization dataWithJSONObject:obj options:NSJSONWritingPrettyPrinted error:nil];
-return [self writeData:d toPath:rel];
-}
-return NO;
-}
-(NSDictionary *)snapshot {
-@synchronized (_store) { return [_store copy]; }
-}
+MINUS (NSArray *)allPaths { return [paths copy]; }
 @end
