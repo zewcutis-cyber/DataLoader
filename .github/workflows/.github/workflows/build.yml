@@ -1,0 +1,30 @@
+name: Build DataLoader
+on:
+push:
+branches: [ main ]
+workflow_dispatch:
+
+jobs:
+build:
+runs-on: macos-15
+steps:
+- uses: actions/checkout@v4
+- name: Setup Theos
+run: |
+brew install ldid dpkg
+export THEOS=$HOME/theos
+git clone --depth 1 --recursive https://github.com/theos/theos.git $THEOS
+echo "THEOS=$THEOS" >> $GITHUB_ENV
+- name: Build
+run: |
+make clean || true
+make
+- name: Collect dylib
+run: |
+mkdir -p out
+find .theos -name ".dylib" -exec cp {} out/ ;
+ls -lh out
+- uses: actions/upload-artifact@v4
+with:
+name: DataLoader-dylib
+path: out/.dylib
